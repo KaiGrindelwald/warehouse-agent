@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "warehouse-agent"
+version = "0.1.0"
+description = "Agentic analytics over a retail data warehouse: planning, text-to-SQL with self-repair, hybrid RAG over policy documents, guardrails, tracing and evaluation."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+dependencies = [
+  "duckdb>=1.1",
+  "langgraph>=0.2",
+  "openai>=1.40",
+  "sqlglot>=25",
+  "numpy>=1.26",
+  "pandas>=2.0",
+  "fastapi>=0.110",
+  "uvicorn>=0.29",
+]
+
+[project.optional-dependencies]
+dense = ["sentence-transformers>=3.0"]
+ui = ["streamlit>=1.35"]
+hnsw = ["hnswlite @ git+https://github.com/KaiGrindelwald/hnswlite.git"]
+dev = ["pytest>=8", "httpx>=0.27"]
+
+[project.scripts]
+warehouse-agent-generate = "warehouse_agent.data.generate:main"
+warehouse-agent-eval = "warehouse_agent.eval.run:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+warehouse_agent = ["docs/*.md", "agent/examples.jsonl", "eval/questions.jsonl"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
