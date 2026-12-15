@@ -61,7 +61,8 @@ class SentenceTransformerEmbedder:
 
         self.model = SentenceTransformer(model_name, device="cpu")
         self.name = model_name
-        self.dim = int(self.model.get_sentence_embedding_dimension())
+        get_dim = getattr(self.model, "get_embedding_dimension", None) or self.model.get_sentence_embedding_dimension
+        self.dim = int(get_dim())
         self._prefix = self.BGE_QUERY_PREFIX if "bge" in model_name.lower() else ""
 
     def encode(self, texts: list[str], *, query: bool = False) -> np.ndarray:

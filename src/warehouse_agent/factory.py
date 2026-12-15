@@ -20,6 +20,9 @@ def build_llm(settings: Settings) -> LLMClient:
 def build_agent(settings: Settings | None = None, llm: ChatModel | None = None,
                 embedder: Embedder | None = None) -> Agent:
     settings = settings or Settings()
+    if not settings.db_path.exists():          # first start of a fresh deployment
+        from .data.generate import generate
+        generate(settings.db_path)
     return Agent(settings, llm or build_llm(settings), embedder or get_embedder(settings.embedder),
                  Executor(settings.db_path, settings.query_timeout_s, settings.max_rows),
                  TraceStore(settings.traces_path), SessionMemory())

@@ -1,0 +1,12 @@
+# Streamlit Community Cloud installs this file. CPU-only torch keeps the app small.
+--find-links https://download.pytorch.org/whl/torch/
+torch==2.7.1+cpu
+duckdb>=1.1
+langgraph>=0.2
+openai>=1.40
+sqlglot>=25
+numpy>=1.26
+pandas>=2.0
+streamlit>=1.35
+sentence-transformers>=3.0
+hnswlite @ git+https://github.com/KaiGrindelwald/hnswlite.git

@@ -29,6 +29,7 @@ from ..retrieval.hybrid import DocIndex, SchemaIndex
 from .scoring import answer_contains, results_match
 
 QUESTIONS = Path(__file__).resolve().parent / "questions.jsonl"
+HELDOUT = Path(__file__).resolve().parent / "questions_heldout.jsonl"   # written after development, run once
 
 
 def load_questions(path: Path = QUESTIONS) -> list[dict]:
@@ -60,6 +61,9 @@ def retrieval_eval(questions: list[dict], embedder: Embedder, backend: str = "au
         n = len(dq)
         out["docs"][mode] = {"n": n, "recall@1": r1 / n, "recall@3": r3 / n, "recall@5": r5 / n, "mrr": mrr / n}
     sq = [q for q in questions if q.get("gold_sql")]
+    if not sq:
+        out["schema"] = {"n": 0, "recall": 0.0, "avg_tables": 0.0, "of_total": 9}
+        return out
     hit, sizes = 0, []
     for q in sq:
         rules = "\n".join(h.chunk.text for h in docs.search(q["question"], 2))
@@ -139,8 +143,9 @@ def summarise(records: dict[str, list[dict]]) -> dict:
     return out
 
 
-def write_report(summary: dict, retrieval: dict | None, settings: Settings, out_dir: Path) -> str:
-    lines = ["# Evaluation report", "",
+def write_report(summary: dict, retrieval: dict | None, settings: Settings, out_dir: Path, prefix: str = "") -> str:
+    title = "Evaluation report: held-out set (20 questions written after development, run once)" if prefix else "Evaluation report"
+    lines = [f"# {title}", "",
              f"Planner model: `{settings.planner_model}` · SQL/answer model: `{settings.model}` · "
              f"reasoning effort: {settings.reasoning_effort} · generated {time.strftime('%Y-%m-%d %H:%M')}", ""]
     if summary:
@@ -174,8 +179,8 @@ def write_report(summary: dict, retrieval: dict | None, settings: Settings, out_
                   "(row counts equal, every gold column matched, numbers within 0.1%); see `eval/scoring.py`."]
     text = "\n".join(lines) + "\n"
     out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / "eval_report.md").write_text(text)
-    (out_dir / "eval_summary.json").write_text(json.dumps({"end_to_end": summary, "retrieval": retrieval}, indent=2))
+    (out_dir / f"{prefix}eval_report.md").write_text(text)
+    (out_dir / f"{prefix}eval_summary.json").write_text(json.dumps({"end_to_end": summary, "retrieval": retrieval}, indent=2))
     return text
 
 
@@ -187,22 +192,26 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--limit", type=int, default=None)
     ap.add_argument("--ids", default=None, help="comma-separated question ids")
     ap.add_argument("--out", default="results")
+    ap.add_argument("--set", choices=["dev", "heldout"], default="dev",
+                    help="dev = the 46 questions used while building; heldout = 20 questions written afterwards")
     args = ap.parse_args(argv)
 
     settings = Settings()
     if args.embedder:
         settings.embedder = args.embedder
     out = Path(args.out)
-    questions = load_questions()
+    qpath = HELDOUT if args.set == "heldout" else QUESTIONS
+    prefix = "heldout_" if args.set == "heldout" else ""
+    questions = load_questions(qpath)
     if args.ids:
         keep = set(args.ids.split(","))
         questions = [q for q in questions if q["id"] in keep]
     if args.limit:
         questions = questions[: args.limit]
     embedder = get_embedder(settings.embedder)
-    retrieval = retrieval_eval(load_questions(), embedder, settings.vector_backend)
+    retrieval = retrieval_eval(load_questions(qpath), embedder, settings.vector_backend)
     if args.retrieval_only:
-        print(write_report({}, retrieval, settings, out))
+        print(write_report({}, retrieval, settings, out, prefix))
         return 0
 
     from ..factory import build_agent
@@ -212,7 +221,7 @@ def main(argv: list[str] | None = None) -> int:
     records: dict[str, list[dict]] = {}
     stopped = False
     for system in systems:
-        path = out / f"raw_{system}.jsonl"
+        path = out / f"raw_{prefix}{system}.jsonl"
         out.mkdir(parents=True, exist_ok=True)
         done = _done(path)
         for q in questions:
@@ -237,7 +246,7 @@ def main(argv: list[str] | None = None) -> int:
             sys.stdout.flush()
         ids = {q["id"] for q in questions}
         records[system] = [r for r in done.values() if r["id"] in ids]
-    print(write_report(summarise(records), retrieval, settings, out))
+    print(write_report(summarise(records), retrieval, settings, out, prefix))
     return 0
 
 

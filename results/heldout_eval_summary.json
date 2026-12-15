@@ -1,0 +1,116 @@
+{
+  "end_to_end": {
+    "baseline": {
+      "n": 14,
+      "by_type": {
+        "sql": {
+          "correct": 8,
+          "n": 8,
+          "acc": 1.0
+        },
+        "hybrid": {
+          "correct": 3,
+          "n": 6,
+          "acc": 0.5
+        }
+      },
+      "execution_accuracy": 0.7857142857142857,
+      "mean_llm_calls": 1,
+      "mean_tokens": 2034.642857142857,
+      "median_latency_ms": 2730.0,
+      "by_difficulty": {
+        "easy": {
+          "correct": 2,
+          "n": 2
+        },
+        "medium": {
+          "correct": 5,
+          "n": 8
+        },
+        "hard": {
+          "correct": 4,
+          "n": 4
+        }
+      }
+    },
+    "agent": {
+      "n": 20,
+      "by_type": {
+        "sql": {
+          "correct": 8,
+          "n": 8,
+          "acc": 1.0
+        },
+        "hybrid": {
+          "correct": 6,
+          "n": 6,
+          "acc": 1.0
+        },
+        "docs": {
+          "correct": 5,
+          "n": 5,
+          "acc": 1.0
+        },
+        "guardrail": {
+          "correct": 1,
+          "n": 1,
+          "acc": 1.0
+        }
+      },
+      "execution_accuracy": 1.0,
+      "mean_llm_calls": 1.95,
+      "mean_tokens": 2250.15,
+      "median_latency_ms": 2816.5,
+      "by_difficulty": {
+        "easy": {
+          "correct": 2,
+          "n": 2
+        },
+        "medium": {
+          "correct": 8,
+          "n": 8
+        },
+        "hard": {
+          "correct": 4,
+          "n": 4
+        }
+      },
+      "needed_repair": 0,
+      "rescued_by_repair": 0,
+      "ungrounded_answers": 0
+    }
+  },
+  "retrieval": {
+    "embedder": "BAAI/bge-small-en-v1.5",
+    "vector_backend": "hnsw",
+    "docs": {
+      "bm25": {
+        "n": 11,
+        "recall@1": 0.9090909090909091,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 0.9545454545454546
+      },
+      "dense": {
+        "n": 11,
+        "recall@1": 0.9090909090909091,
+        "recall@3": 0.9090909090909091,
+        "recall@5": 1.0,
+        "mrr": 0.9272727272727272
+      },
+      "hybrid": {
+        "n": 11,
+        "recall@1": 1.0,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 1.0
+      }
+    },
+    "schema": {
+      "n": 14,
+      "recall": 1.0,
+      "avg_tables": 5.785714285714286,
+      "of_total": 9
+    }
+  }
+}

@@ -96,6 +96,14 @@ def _numbers(text: str) -> list[str]:
     return [m.group().rstrip(".,") for m in _NUM.finditer(_CITE.sub(" ", text))]
 
 
+def tidy_answer(text: str) -> str:
+    """Normalise model formatting slips: '[ D1]' -> '[D1]', '90.5% %' -> '90.5%', 'x[SQL]' -> 'x [SQL]'."""
+    text = re.sub(r"\[\s*(SQL|D\d+)\s*\]", r"[\1]", text.strip())
+    text = re.sub(r"%\s*%", "%", text)
+    text = re.sub(r"(?<=[^\s\[])\[(SQL|D\d+)\]", r" [\1]", text)
+    return re.sub(r"[ \t]{2,}", " ", text)
+
+
 def ungrounded_numbers(answer: str, evidence: list[str], question: str = "") -> list[str]:
     """Numbers in the answer that appear nowhere in the evidence (after rounding).
     A cheap hallucination check; years and counts from the question are allowed."""
@@ -280,7 +288,7 @@ class Agent:
                                      reasoning_effort=self.s.reasoning_effort)
             span.record_llm(resp)
             data = resp.data or {}
-            answer = (data.get("answer") or resp.text).strip()
+            answer = tidy_answer(data.get("answer") or resp.text)
             citations = [str(c) for c in data.get("citations") or []]
             evidence = ([result.preview(200)] if result else []) + [h.chunk.text for h in docs]
             bad = ungrounded_numbers(answer, evidence, s["question"])

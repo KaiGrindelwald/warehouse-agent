@@ -155,3 +155,22 @@ def test_gold_sql_runs_and_passes_guard(settings, embedder):
     for q in R.load_questions():
         if q.get("gold_sql"):
             assert ex.run(q["gold_sql"]).rows, q["id"]
+
+
+def test_tidy_answer():
+    from warehouse_agent.agent.graph import tidy_answer
+    assert tidy_answer("APAC was 90.57% %[SQL]. Short[ D1].") == "APAC was 90.57% [SQL]. Short [D1]."
+
+
+def test_heldout_questions_are_new_and_valid(settings):
+    from warehouse_agent.agent.graph import EXAMPLES_PATH
+    from warehouse_agent.sql.executor import Executor
+    import json
+    dev = {q["question"] for q in R.load_questions()}
+    examples = {json.loads(l)["question"] for l in EXAMPLES_PATH.read_text().splitlines() if l.strip()}
+    held = R.load_questions(R.HELDOUT)
+    assert len(held) == 20 and not ({q["question"] for q in held} & (dev | examples))
+    ex = Executor(settings.db_path)
+    for q in held:
+        if q.get("gold_sql"):
+            assert ex.run(q["gold_sql"]).rows, q["id"]

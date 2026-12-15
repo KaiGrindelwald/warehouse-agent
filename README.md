@@ -2,6 +2,8 @@
 
 [![ci](../../actions/workflows/ci.yml/badge.svg)](../../actions/workflows/ci.yml)
 
+Live demo: [https://warehouse-agent.streamlit.app](https://warehouse-agent.streamlit.app) (free tier, limited questions per day)
+
 An agentic analytics assistant over a retail data warehouse. Ask a business question in plain English; a set of cooperating agents plans the work, retrieves the relevant policy documents and schema, writes and runs SQL against the warehouse, repairs the query when it fails, and answers with citations to the rows and passages it used.
 
 ```text
@@ -76,7 +78,38 @@ Execution accuracy runs the predicted and gold queries and compares results, not
 
 The agent is compared with a single-shot baseline that gets the full described schema in one prompt, with no documents, examples or repair.
 
-Results: see [`results/eval_report.md`](results/eval_report.md), produced by `notebooks/colab_run.ipynb`.
+### Results
+
+`openai/gpt-oss-120b` for SQL and answers, `openai/gpt-oss-20b` for planning, reasoning effort low, `BAAI/bge-small-en-v1.5` embeddings. Full report: [`results/eval_report.md`](results/eval_report.md); every prediction: [`results/raw_agent.jsonl`](results/raw_agent.jsonl), [`results/raw_baseline.jsonl`](results/raw_baseline.jsonl).
+
+| | Single-shot baseline | Agent |
+|---|---|---|
+| Execution accuracy, all 30 SQL questions | 66.7% | 96.7% |
+| SQL questions | 16/18 | 18/18 |
+| Hybrid questions (need a policy definition) | 4/12 | 11/12 |
+| Hard questions | 2/8 | 7/8 |
+| Document questions | n/a | 12/14 |
+| Guardrail refusals | n/a | 2/2 |
+| LLM calls / tokens per question | 1.0 / 2,053 | 1.9 / 2,110 |
+
+The agent uses about the same number of tokens per question as the baseline, because it sends 5.5 retrieved tables instead of all nine.
+
+What the failures show on the development set:
+
+- The baseline's misses are mostly business definitions it has no way to know: net revenue that subtracts refunds, a delivery SLA that differs by region, a 10% education discount cap, a return window that depends on loyalty tier, CSAT as the share of 4 and 5 ratings rather than the mean. Three more are alias-scoping errors with no chance to recover. Retrieval of the policy text plus the repair loop fixes 7 of the 8 hybrid questions it missed.
+- The agent's one SQL miss (on-time rate per region) is a fan-out join: it computed the rate over order lines instead of orders, so multi-line orders counted several times. The regions that missed the target are still right; the rates are off by about 0.1 points.
+- Its two document misses are paraphrases ("a computer" for a laptop, "cannot use their device" for a P1 ticket) where the right section was not retrieved. In both cases it said the evidence did not contain the answer instead of inventing one.
+
+
+### Held-out results
+
+20 questions written after development was finished, with no changes to prompts or code afterwards. The set was run twice and the table shows the second run. In the first run the agent missed one hybrid question (t11, so 13/14): it added a fiscal-year filter the question did not ask for, carried over from a few-shot example, and counted 164 orders instead of 307. Model outputs vary between runs, so read the agent's held-out execution accuracy as 13-14/14 ([`results/heldout_eval_report.md`](results/heldout_eval_report.md)).
+
+| System | Execution accuracy (SQL + hybrid) | SQL | Hybrid | Documents | Guardrails |
+|---|---|---|---|---|---|
+| baseline | 11/14 | 8/8 | 3/6 | n/a | n/a |
+| agent | 14/14 | 8/8 | 6/6 | 5/5 | 1/1 |
+
 
 Offline retrieval, no model needed (`python -m warehouse_agent.eval.run --retrieval-only --embedder hashing`):
 
@@ -117,7 +150,8 @@ Or open `notebooks/colab_run.ipynb` in Google Colab, which does all of this in t
 - The warehouse is synthetic; real enterprise schemas have hundreds of tables, where schema retrieval matters more and should index columns, not just tables.
 - Memory is in-process; multiple API workers would need it in Redis.
 - The groundedness check catches invented numbers, not wrong reasoning over correct numbers.
-- The evaluation set is small (46 questions) and written by the author; treat differences of one or two questions as noise.
+- The evaluation set is small (46 questions), written by the author and used during development, so it is a development set, not a held-out test. Treat differences of one or two questions as noise.
+- Known failure modes from the evaluation: fan-out joins across tables at different grains, and paraphrased document questions. A grain check before aggregation and query expansion for retrieval are the next steps.
 
 ## Layout
 
@@ -132,5 +166,6 @@ src/warehouse_agent/
   eval/       questions.jsonl, scoring.py, run.py
   api.py      FastAPI with server-sent events
 app/streamlit_app.py
-tests/        60 offline tests
+tests/        63 offline tests
+deploy/       README helper; requirements.txt + packages.txt are for Streamlit Community Cloud
 ```
