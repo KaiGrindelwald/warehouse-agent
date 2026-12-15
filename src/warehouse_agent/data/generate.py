@@ -114,7 +114,7 @@ def build_dim_date() -> pd.DataFrame:
         rows.append({
             "date": d, "calendar_year": d.year, "calendar_quarter": (d.month - 1) // 3 + 1,
             "calendar_month": d.month, "month_name": ts.strftime("%B"),
-            "day_of_week": ts.strftime("%A"), "is_weekend": ts.dayofweek >= 5,
+            "day_of_week": ts.strftime("%A"), "is_weekend": ts.day_of_week >= 5,
             "fiscal_year": fy, "fiscal_quarter": fq, "fiscal_month": fm,
             "fiscal_period": f"FY{fy}-Q{fq}",
         })
