@@ -8,6 +8,7 @@ from pathlib import Path
 
 import duckdb
 
+from ..data.catalog import TABLES
 from .guard import GuardResult, check_sql
 
 
@@ -42,7 +43,27 @@ class Executor:
         # Defence in depth behind the SQL guard: read-only, no filesystem or network access.
         self.con = duckdb.connect(str(db_path), read_only=True,
                                   config={"enable_external_access": False})
+        # enable_external_access can't be switched back on while the database is open,
+        # and the guard rejects SET/PRAGMA, so queries can't undo either protection.
+        # (lock_configuration would be stronger, but DuckDB shares one instance per file
+        # within a process, so locking it breaks every later connection.)
+        self._hide_restricted_columns()
         self.timeout_s, self.max_rows = timeout_s, max_rows
+
+    def _hide_restricted_columns(self) -> None:
+        """Shadow every table that has PII columns with a temp view that leaves them out.
+
+        Unqualified names resolve to the temp schema first, so even a query that
+        slipped past the guard (a DuckDB-specific way to read a whole row, say)
+        cannot see email or phone: the columns are not in the relation it reads.
+        """
+        catalog = self.con.execute("SELECT current_database()").fetchone()[0]
+        for t in TABLES.values():
+            hidden = [c.name for c in t.columns if c.pii]
+            if hidden:
+                cols = ", ".join(f'"{c}"' for c in hidden)
+                self.con.execute(f'CREATE TEMP VIEW "{t.name}" AS '
+                                 f'SELECT * EXCLUDE ({cols}) FROM "{catalog}".main."{t.name}"')
 
     def run(self, sql: str) -> QueryResult:
         guarded: GuardResult = check_sql(sql, self.max_rows)

@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import json
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
@@ -56,7 +56,7 @@ def create_app(agent: Agent | None = None) -> FastAPI:
         return StreamingResponse(events(), media_type="text/event-stream")
 
     @app.get("/traces")
-    def traces(n: int = 20) -> list[dict]:
+    def traces(n: int = Query(20, ge=1, le=200)) -> list[dict]:
         store = get_agent().traces
         return store.recent(n) if store else []
 

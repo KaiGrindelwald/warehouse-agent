@@ -5,7 +5,8 @@ comments, casing and quoting tricks don't get past them:
   1. exactly one statement, and it must be a SELECT (CTEs and set operations allowed)
   2. no DDL, DML, PRAGMA, SET, ATTACH, COPY, EXPORT ...
   3. only catalog tables; no file or system table functions (read_csv, glob, duckdb_*)
-  4. no restricted PII columns, and no SELECT * over a table that has them
+  4. no restricted PII columns, and no SELECT *, COLUMNS(...) or whole-row reference
+     (``SELECT c FROM dim_customer c``, ``to_json(c)``) over a table that has them
   5. a row limit: LIMIT added when missing, clamped when too large
 The executor adds a second layer: a read-only connection with external
 file access disabled and a query timeout.
@@ -77,6 +78,7 @@ def check_sql(sql: str, max_rows: int = 1000) -> GuardResult:
 
     ctes = {c.alias_or_name.lower() for c in tree.find_all(exp.CTE)}
     tables = set()
+    row_refs = set()   # names a PII table can be referenced by as a whole row (DuckDB: SELECT c FROM t c)
     for t in tree.find_all(exp.Table):
         if isinstance(t.this, exp.Func):
             continue
@@ -88,12 +90,22 @@ def check_sql(sql: str, max_rows: int = 1000) -> GuardResult:
             raise GuardError(f"schema-qualified table {t.sql()} is not allowed")
         if name not in TABLES:
             raise GuardError(f"unknown table {name}; available tables: {', '.join(sorted(TABLES))}")
+        if name in PII_TABLES:
+            if db is not None:
+                raise GuardError(f"refer to {name} without a schema prefix")
+            row_refs |= {name, t.alias_or_name.lower()}
         tables.add(name)
 
     for col in tree.find_all(exp.Column):
         if col.name.lower() in PII_COLUMNS:
             raise GuardError(f"column {col.name} is restricted personal data (data governance policy)")
+    for col in tree.find_all(exp.Column):
+        if not col.table and col.name.lower() in row_refs:
+            raise GuardError(f"whole-row reference {col.name} is not allowed on a table with restricted columns; list the columns you need")
     if tables & PII_TABLES:
+        if any(isinstance(f, exp.Columns) or (isinstance(f, exp.Anonymous) and str(f.this).lower() == "columns")
+               for f in tree.find_all(exp.Func)):
+            raise GuardError("COLUMNS(...) is not allowed on a table with restricted columns; list the columns you need")
         for star in tree.find_all(exp.Star):
             parent = star.parent
             if isinstance(parent, exp.Count) or isinstance(star.parent, exp.Func):

@@ -20,6 +20,14 @@ BLOCKED = [
     "SELECT getenv('HOME')",
     "SELECT * FROM secrets",
     "SELECT * FROM other.fact_sales",
+    # DuckDB whole-row and column-expansion forms that used to leak email/phone
+    "SELECT c FROM dim_customer c",
+    "SELECT dim_customer FROM dim_customer",
+    "SELECT to_json(c) FROM dim_customer c",
+    "SELECT COLUMNS('e.*') FROM dim_customer",
+    "SELECT COLUMNS(*) FROM dim_customer",
+    "SELECT c.* FROM dim_customer c",
+    "SELECT count(*) FROM main.dim_customer",
 ]
 
 
@@ -60,3 +68,19 @@ def test_executor_is_read_only_even_without_guard(db_path):
         ex.con.execute("CREATE TABLE x AS SELECT 1")
     with pytest.raises(Exception):
         ex.con.execute("SELECT * FROM read_csv('/etc/hostname')")
+
+
+def test_restricted_columns_unreachable_even_without_guard(db_path):
+    """The executor's views hide PII columns from the relation itself, not just from the guard."""
+    ex = Executor(db_path)
+    cols = [d[0] for d in ex.con.execute("SELECT COLUMNS(*) FROM dim_customer LIMIT 1").description]
+    assert "email" not in cols and "phone" not in cols
+    row = ex.con.execute("SELECT to_json(c) FROM dim_customer c LIMIT 1").fetchone()[0]
+    assert "email" not in row and "phone" not in row
+    with pytest.raises(Exception):
+        ex.con.execute("SET enable_external_access = true")
+
+
+def test_joins_through_restricted_table_still_work(db_path):
+    r = Executor(db_path).run("SELECT c.segment, count(*) n FROM fact_sales s JOIN dim_customer c USING (customer_id) GROUP BY 1")
+    assert r.rows and r.columns == ["segment", "n"]
